@@ -8,3 +8,19 @@ HID/.venv-relay/
 __pycache__/
 *.pyc
 /tmp/
+
+# Local reference material and working notes (not published)
+/vendor/
+/MIXXX-FLX10 INDEX/
+/Scrap samples/
+/.snapshots/
+/FORUM_POST_DRAFT.md
+/TODO.md
+/COMPLETION_PLAN.md
+/COMPLETION_REPORT.txt
+/IMPLEMENTATION_STATUS*.md
+/HID.md
+/*.pdf
+/*.xlsx
+/*.zip
+/v7.4.2 DDJ-1000 Mapping/

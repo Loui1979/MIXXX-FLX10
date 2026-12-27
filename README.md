@@ -1,23 +1,92 @@
-Created this repo for the Pioneer DDJ-FLX10 mappings and info for Mixxx.
+# Pioneer DDJ-FLX10 mapping for Mixxx
 
-MIDI mapping (ours): `Controllers/Pioneer-DDJ-FLX10.midi.xml` + `Pioneer-DDJ-FLX10-script.js`
-HID / jog screens: separate controller in `HID/` (MIDI mapping untouched). See `HID/README.md`.
+**Work in progress — testers welcome.**
 
-I did my own captures with rekordbox and decided to go full rekordbox, the displays are more luxurious.
-After some successful testing, connecting and HID mode holding with my own daemon I will 
-use Veezhuhz track waveform uploading scripts,  I am hoping it jives well with my handshake 
-and my Pioneer_DDJ_FLX10_sripts.js
-Much modding to do.  
+A community controller mapping for the Pioneer DDJ-FLX10 in Mixxx, plus a Linux
+daemon that drives the jog-wheel LCD screens from Mixxx's own track analysis:
+coloured moving waveform, full-track overview, playhead, BPM / time, album art.
 
-This mapping was made with/for Mixxx 2.6+ (Lou-MX runs Mixxx 2.7.0 Flatpak nightly).
+Tested on Mixxx 2.7.0 (Flatpak nightly) on MX Linux. The mapping files target
+Mixxx 2.6+.
 
-`MIXXX-FLX10 INDEX` — manuals, MIDI message list, spreadsheets.
-`Scrap samples` — old code ideas.
-`vendor/Veezuhz-Mixxx_FLX10` — upstream HID reverse-engineering snapshot.
+## Status
+
+### Working on my FLX10
+- All 4 decks and mixer channels, transport, jog wheels
+- Beat Jump forward/back search buttons
+- Hot Cue pads light up in their Mixxx cue colours (empty pads stay dim)
+- Channel VU meters
+- Sound through the FLX10's USB sound card — in Mixxx Sound Hardware use
+  `JACK → DDJ-FLX10 Analog Surround 4.0` (that lets the sound through the FLX10
+  mixer on my system)
+- Jog screens (Linux only, with the daemon — see [HID/README.md](HID/README.md)):
+  - coloured moving waveform and full-track overview
+  - smooth playhead marker, BPM, countdown time
+  - album art
+
+### Not working yet / known issues
+- Pad modes other than **Hot Cue** are not mapped yet: Pad FX, Beat Jump pads,
+  Sampler, Beat Loop, Key Shift, Keyboard, Pad FX 2
+- The moving waveform on the jog screen looks vertically squashed; there is no
+  waveform zoom setting yet
+- Elapsed-time mode has not been checked
+- Jog screens are Linux only, the daemon needs root, and Windows / macOS are
+  untested
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `Controllers/` | The MIDI mapping: `Pioneer-DDJ-FLX10.midi.xml` + `Pioneer-DDJ-FLX10-script.js` |
+| `HID/` | Jog-screen daemon for Linux — see [HID/README.md](HID/README.md) |
+| `tools/` | USB capture and decode scripts used to reverse-engineer the FLX10 |
+| `captures/` | Findings from our rekordbox USB captures (protocol notes) |
+| `CREDITS.md` | Who did what |
+| `LICENSE` | Unlicense (public domain) for this repo's own work |
+
+## Install the mapping (pads, mixer, jogs, lights — no screens)
+
+1. Copy these two files into your Mixxx controllers folder:
+
+   | OS | Controllers folder |
+   |---|---|
+   | Linux (Flatpak) | `~/.var/app/org.mixxx.Mixxx/.mixxx/controllers/` |
+   | Linux (deb / rpm) | `~/.mixxx/controllers/` |
+   | Windows | `%LOCALAPPDATA%\Mixxx\controllers\` |
+   | macOS | `~/Library/Application Support/Mixxx/controllers/` |
+
+   Files: `Controllers/Pioneer-DDJ-FLX10.midi.xml` and
+   `Controllers/Pioneer-DDJ-FLX10-script.js`.
+
+2. Start Mixxx → **Preferences → Controllers**.
+
+3. Select the DDJ-FLX10 MIDI port, tick **Enabled**, and load
+   `Pioneer-DDJ-FLX10.midi.xml` (the script loads with it).
+
+4. **Preferences → Sound Hardware**: pick your outputs. With the FLX10's USB
+   sound card, `JACK → DDJ-FLX10 Analog Surround 4.0` works on my setup.
+
+> I have only driven this mapping through my daemon's virtual MIDI port
+> (`DDJ-FLX10 (live)`) so far. Plain MIDI mode is the intended baseline — if you
+> try it without the daemon, please report what works.
+
+## Jog-wheel screens (Linux, experimental)
+
+The jog displays need a small daemon that keeps the kernel drivers bound, opens
+a virtual MIDI port for Mixxx and writes the screen data over hidraw. Full
+instructions, settings and troubleshooting: **[HID/README.md](HID/README.md)**.
 
 ## Credits
 
-The HID handshake/unlock script and the jog-screen scripts are the work of
-**Victor Pineda (Veezuhz)** — his reverse-engineering is what keeps the FLX10
-alive on Mixxx. See [`CREDITS.md`](CREDITS.md). Upstream:
-[Veezuhz/Mixxx_FLX10_Controller_Mapping](https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping).
+- **Victor Pineda (Veezuhz)** — the HID unlock / handshake and the jog-screen
+  reverse-engineering this work builds on:
+  [Veezuhz/Mixxx_FLX10_Controller_Mapping](https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping)
+- **Lougazi (Loui1979)** — this mapping, the channel-16 jog-display MIDI
+  outputs, and the daemon work in this repo.
+
+See [CREDITS.md](CREDITS.md) for details.
+
+## License
+
+This repo's own work is released under the [Unlicense](LICENSE) (public
+domain). Veezuhz's code and Pioneer's protocol documentation remain theirs.
