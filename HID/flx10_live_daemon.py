@@ -19,7 +19,9 @@ Architecture (NO detach, drivers stay bound -> audio + hidraw both alive):
     StatePingThread -> xx27 digits/BPM/playhead from live IPC position.
 
 Run (Mixxx CLOSED at start so we can grab the native MIDI port):
-  sudo env HOME=/home/Lou SUDO_USER=Lou .venv-relay/bin/python flx10_live_daemon.py
+  .venv-relay/bin/python flx10_live_daemon.py
+First-time only: install HID/99-ddj-flx10.rules (see README) so your user can
+open /dev/hidrawN and the USB device — no sudo needed after that.
 Then: start Mixxx, select controller port 'DDJ-FLX10 (live)', load a track.
 Power-cycle the FLX10 first (it wedges).
 """
@@ -92,6 +94,11 @@ class LiveDaemon:
         for wv, wi in D.VENDOR_CMDS:
             try:
                 dev.ctrl_transfer(0x40, 3, wv, wi, None)
+            except usb.core.USBError as e:
+                if getattr(e, "errno", None) == 13 or "Access denied" in str(e):
+                    sys.exit("USB permission denied — install HID/99-ddj-flx10.rules once "
+                             "(see HID/README.md), replug the FLX10, or run with sudo")
+                log(f"  unlock fail: {e}")
             except Exception as e:
                 log(f"  unlock fail: {e}")
         usb.util.dispose_resources(dev)
@@ -242,7 +249,11 @@ class LiveDaemon:
             sys.exit("no hidraw node (drivers not bound? replug + do NOT run the libusb relay)")
         log(f"hidraw: {node}")
         self.unlock_and_handshake()
-        self.hid_fd = os.open(node, os.O_RDWR)
+        try:
+            self.hid_fd = os.open(node, os.O_RDWR)
+        except PermissionError:
+            sys.exit(f"no permission for {node} — install HID/99-ddj-flx10.rules once "
+                     "(see HID/README.md) and replug the FLX10, or run with sudo")
         self.open_vport()
 
         # threads: keepalive, loader, xx27 state ping (reuse D.StatePingThread)
@@ -287,6 +298,4 @@ class LiveDaemon:
 
 
 if __name__ == "__main__":
-    if os.geteuid() != 0:
-        sys.exit("need root (hidraw + ep0 unlock)")
     LiveDaemon().run()

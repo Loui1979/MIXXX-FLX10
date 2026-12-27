@@ -30,8 +30,8 @@ Mixxx 2.6+.
 - The moving waveform on the jog screen looks vertically squashed; there is no
   waveform zoom setting yet
 - Elapsed-time mode has not been checked
-- Jog screens are Linux only, the daemon needs root, and Windows / macOS are
-  untested
+- Jog screens are Linux only (one-time udev rule for USB access, then no root),
+  and Windows / macOS are untested
 
 ## Repository layout
 

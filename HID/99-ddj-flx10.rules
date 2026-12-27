@@ -1,0 +1,14 @@
+# Pioneer / AlphaTheta DDJ-FLX10 (2b73:0041)
+# Lets a normal user run the jog-screen daemon and lets Mixxx use hidraw,
+# without sudo.
+#
+# One-time install:
+#   sudo cp 99-ddj-flx10.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   (then replug the FLX10)
+
+# USB device node — needed for the ep0 vendor unlock / audio unlock
+SUBSYSTEM=="usb", ATTR{idVendor}=="2b73", ATTR{idProduct}=="0041", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+
+# Jog-screen interface (interface 5) — /dev/hidrawN
+KERNEL=="hidraw*", ATTRS{idVendor}=="2b73", ATTRS{idProduct}=="0041", MODE="0660", GROUP="plugdev", TAG+="uaccess"

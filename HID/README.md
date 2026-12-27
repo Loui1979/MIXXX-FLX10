@@ -70,7 +70,9 @@ Emitter is in `../Controllers/Pioneer-DDJ-FLX10-script.js`
 - FLX10 plugged directly into the Linux host — **not** passed through to a VM
   (disconnect it in the VM first). On my ThinkPad it only enumerates on the
   USB-C / Thunderbolt port, not USB-A.
-- Root, for the ep0 vendor unlock and `/dev/hidrawN` (mode 600)
+- USB access permission — install the udev rule `HID/99-ddj-flx10.rules` once
+  (see Setup). After that the daemon runs as your normal user, no sudo; your
+  user must be in the `plugdev` group or logged in at the console (`uaccess`).
 - Mixxx **closed** when the daemon starts (the daemon needs the native
   `DDJ-FLX10 MIDI 1` port)
 
@@ -84,25 +86,35 @@ Emitter is in `../Controllers/Pioneer-DDJ-FLX10-script.js`
    - `enableJogDisplay: false` — leave off; the channel-16 MIDI deck info wins
      over the HID waveform and the LCD flickers/stops
    - `enableRekordboxSysex: false` — the daemon does the handshake itself
-3. Plug in the FLX10 (power-cycle it first if another program or a VM was using
+3. One-time: install the udev rule so your user can open the FLX10's USB and
+   hidraw nodes without sudo:
+
+   ```bash
+   sudo cp HID/99-ddj-flx10.rules /etc/udev/rules.d/
+   sudo udevadm control --reload-rules && sudo udevadm trigger
+   ```
+
+   Then replug the FLX10. (Skip this only if you plan to run the daemon with
+   `sudo`.)
+4. Plug in the FLX10 (power-cycle it first if another program or a VM was using
    it). Close Mixxx.
-4. From the `HID/` folder, start the daemon:
+5. From the `HID/` folder, create the venv once and start the daemon:
 
    ```bash
    cd HID
    python3 -m venv .venv-relay
    .venv-relay/bin/pip install pyusb python-rtmidi
-   sudo env "HOME=$HOME" "SUDO_USER=$USER" .venv-relay/bin/python flx10_live_daemon.py
+   .venv-relay/bin/python flx10_live_daemon.py
    ```
 
    Wait for `virtual port 'DDJ-FLX10 (live)' open`.
-5. Start Mixxx → **Preferences → Controllers** → select the
+6. Start Mixxx → **Preferences → Controllers** → select the
    `DDJ-FLX10 (live)` MIDI port (in and out) → load
    `Pioneer-DDJ-FLX10.midi.xml`.
-6. **Preferences → Sound Hardware**: on my setup `JACK → DDJ-FLX10 Analog
+7. **Preferences → Sound Hardware**: on my setup `JACK → DDJ-FLX10 Analog
    Surround 4.0` passes audio through the FLX10's mixer. Any other output
    works too.
-7. Load an analysed track. The jog screens fill in.
+8. Load an analysed track. The jog screens fill in.
 
 `Ctrl+C` stops the daemon and releases the device.
 
@@ -114,6 +126,7 @@ Emitter is in `../Controllers/Pioneer-DDJ-FLX10-script.js`
 | `flx10_relay_daemon.py` | library + older relay daemon: waveform engine, packet builders (`build_xx21`, `build_xx27`, `cover_jpeg`), `DeckState`, `feed_playhead`, IPC parse |
 | `flx10_rb_waveform.py` | Mixxx analysis file → rekordbox `0x37` / `0x38` waveform packets |
 | `rb_init_sequence.json` | 324 verbatim rekordbox connect frames (ep3 / ep5 display init) |
+| `99-ddj-flx10.rules` | udev rule: lets a normal user open the FLX10's USB and hidraw nodes (one-time install) |
 | `experiments/` | Earlier HID work kept for reference: Veezuhz's original `flx10_screen_daemon.py`, unlock script, HID mapping (`PioneerDDJFLX10-screen.*`), libusb probes, `start-mixxx-hid.sh`, old README-SCREEN |
 
 ## Troubleshooting
@@ -122,15 +135,17 @@ Emitter is in `../Controllers/Pioneer-DDJ-FLX10-script.js`
   another app has the controller. Close Mixxx, replug the FLX10.
 - **`no hidraw node`** — the kernel HID driver is not bound (a libusb program
   like the old relay is holding the device). Unplug / replug.
-- **hidraw `Permission denied` / `need root`** — start the daemon with `sudo`
-  as shown above.
+- **`no permission for /dev/hidrawN`** or **`USB permission denied`** — install
+  the udev rule (Setup step 3) and replug the FLX10, or start the daemon with
+  `sudo` as a quick fallback. If it still fails, check `id` shows `plugdev`
+  (or that you are logged in at the console, which grants the `uaccess` ACL).
 - **`FLD10 not found on USB`** — controller not plugged in, or in a VM.
 - After an unplug, stop and restart the daemon before starting Mixxx again.
 
 ## Limitations
 
 - Linux only. Windows / macOS are not supported yet.
-- Root is needed; there is no udev rule or service file yet.
+- No systemd service / auto-start yet; start the daemon by hand.
 - No waveform zoom setting; the moving waveform looks vertically squashed on
   some tracks.
 - Elapsed-time mode untested.
