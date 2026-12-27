@@ -147,3 +147,30 @@ UNVERIFIED on hardware — power-cycle first. If the wave sits still, decode
 - hidraw writes (0x00 prefix) land with zero errors; `xx27` renders BPM + a
   counting/position playhead. Only the waveform bitmap was missing — because
   wrong packet family (Serato vs rekordbox), now identified.
+
+## Compared with Veezuhz's work
+
+Veezuhz got as far as a guessed handshake (`03 01` once + `50 31` keepalive) plus
+Serato's init SysEx, a PWV5 waveform engine, and Serato `0x36` waveform uploads.
+With those, the screens never rendered on Linux — his notes call it an "unknown
+device-state gate". What this capture added:
+
+1. **The real display handshake** — replay rekordbox's whole connect SysEx init
+   (323 ep3 frames, `rb_init_sequence.json`) with the `50 00` keepalive over the
+   native ALSA MIDI port → device leaves the "rekordbox" splash and enters live
+   HID display mode (kernel drivers still bound, no detach).
+2. **The controller wedge** — after repeated libusb claim / mode-switch cycles
+   the FLX10 gets stuck and even rekordbox stops drawing; a full power-cycle
+   (unplug USB and power, ~10 s) clears it. A pre-reset capture showed 1 packet
+   out; after reset 14,544.
+3. **The wrong dialect** — the gate wasn't firmware auth; it was packet type.
+   rekordbox paints with `0x21` state + `0x37` overview + `0x38` waveform, not
+   Serato `0x36`.
+4. **The `0x37` / `0x38` encoding** — 6-byte header (deck, type, LE16 sequence,
+   LE16 total count) and 3-byte columns `[HIGH, LOW, MID]`; `0x37` = 30-packet /
+   ~1200-column overview; `0x38` = one-time bulk upload (~24,766 columns,
+   150 cols/s) scrolled by the firmware from `0x21` / `xx27`.
+
+What stayed his: the **audio unlock** (7 vendor control transfers — this capture
+re-verified them against real rekordbox), the PWV5 waveform engine, the
+millisecond sub-second field fix, the first screen daemon and HID mapping.

@@ -1,4 +1,13 @@
-Screen/HID files from Veezuhz/Mixxx_FLX10_Controller_Mapping (commit c668a0b0).
-https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping
-MIDI mapping in ../Controllers/ is Loui1979 — do not replace with Pioneer-DDJ-FLX10-scripts.js.
-flx10_screen_daemon.py may include local Lou-MX patches on top of upstream.
+Original screen / HID files from Veezuhz/Mixxx_FLX10_Controller_Mapping
+(commit c668a0b0) — https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping
+Kept for reference; these are Veezuhz's work, not this repo's.
+
+Superseded by ../flx10_live_daemon.py — see ../README.md for the current setup
+and ../experiments/ files are not used at runtime.
+
+The MIDI mapping in ../../Controllers/ is Loui1979's — do not replace it with
+Veezuhz's Pioneer-DDJ-FLX10-scripts.js.
+
+What Veezuhz solved and what this repo added:
+- ../../CREDITS.md
+- ../../captures/FINDINGS_rekordbox_jogscreen.md

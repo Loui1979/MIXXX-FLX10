@@ -78,13 +78,25 @@ instructions, settings and troubleshooting: **[HID/README.md](HID/README.md)**.
 
 ## Credits
 
-- **Victor Pineda (Veezuhz)** — the HID unlock / handshake and the jog-screen
-  reverse-engineering this work builds on:
-  [Veezuhz/Mixxx_FLX10_Controller_Mapping](https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping)
-- **Lougazi (Loui1979)** — this mapping, the channel-16 jog-display MIDI
-  outputs, and the daemon work in this repo.
+- **Victor Pineda (Veezuhz)** — earlier FLX10 work this repo builds on:
+  [Veezuhz/Mixxx_FLX10_Controller_Mapping](https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping).
+  His: the **audio unlock** (7 vendor control transfers; fixes "no audio driver"
+  on Linux), the original jog-screen daemon and HID mapping (now in
+  `HID/experiments/`), the waveform engine, the millisecond sub-second field
+  fix, and his screen-protocol findings. He never got the screens rendering on
+  Linux — he guessed at the display handshake and sent Serato's waveform packets.
+- **Lougazi (Loui1979)** — this MIDI mapping and the channel-16 jog-display MIDI
+  outputs; the **display handshake** (replaying rekordbox's captured SysEx init
+  with the `50 00` keepalive over native ALSA MIDI puts the controller into live
+  HID display mode with the kernel drivers still bound); the rekordbox-native
+  screen protocol (`0x21` state/clock, `0x37` overview, `0x38` scrolling
+  waveform, `0x2b` album art) that replaced Serato's `0x36`; the live daemon
+  (`HID/flx10_live_daemon.py`) with its virtual MIDI port and playhead PLL;
+  and the USB capture tooling in `tools/` and `captures/`.
 
-See [CREDITS.md](CREDITS.md) for details.
+See [CREDITS.md](CREDITS.md) for details, and
+[captures/FINDINGS_rekordbox_jogscreen.md](captures/FINDINGS_rekordbox_jogscreen.md)
+for the protocol findings.
 
 ## License
 

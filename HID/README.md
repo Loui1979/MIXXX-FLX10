@@ -135,8 +135,38 @@ Emitter is in `../Controllers/Pioneer-DDJ-FLX10-script.js`
   some tracks.
 - Elapsed-time mode untested.
 
-## Credit
+## Provenance — what came from where
 
-Waveform / screen protocol and the original engine: **Veezuhz** —
+**From Veezuhz** (earlier work, his repo snapshot @ `c668a0b0`):
+- the **audio unlock** — 7 vendor control transfers on ep0 (fixes "no audio
+  driver" on Linux; verified against rekordbox in our Sep 2026 capture);
+- the first jog-screen daemon and HID mapping (`experiments/`), and the PWV5
+  waveform engine adapted here as `flx10_relay_daemon.py`;
+- the millisecond sub-second field fix and his screen-protocol notes.
+
+He never got the screens rendering on Linux — his own notes call it an
+"unknown device-state gate". His handshake was a guess (`03 01` + `50 31`
+keepalive) plus Serato's init SysEx, and his waveform packet family was
+Serato's `0x36`.
+
+**Found here (Loui1979), Sep 2026 rekordbox capture** — see
+[`../captures/FINDINGS_rekordbox_jogscreen.md`](../captures/FINDINGS_rekordbox_jogscreen.md):
+- **Display handshake** — replaying rekordbox's captured connect SysEx init
+  (`rb_init_sequence.json`, 323 ep3 frames) with the `50 00` keepalive over the
+  native ALSA MIDI port takes the controller off the "rekordbox" splash and
+  into live HID display mode, with the kernel drivers still bound.
+- **Controller wedge** — after repeated claim / mode-switch cycles the FLX10
+  stops drawing (rekordbox included); a full power-cycle clears it.
+- **The "gate" was the wrong packet family** — rekordbox paints with `0x21`
+  state + `0x37` overview + `0x38` waveform, not Serato's `0x36`.
+- **`0x37` / `0x38` payload encoding** — 6-byte header (deck, type, LE16 seq,
+  LE16 total count), 3-byte columns `[HIGH, LOW, MID]`; `0x37` = 30-packet /
+  ~1200-column overview; `0x38` = one-time bulk upload (~24,766 columns at
+  150 cols/s) that the firmware scrolls from the `0x21` / `xx27` playhead.
+- **The rest of the screen** — `0x21` clock/state, `0x2b` album art (80×80
+  JPEG), the playhead PLL smoother, and this live-daemon layout (ep0 unlock
+  without detach, virtual `DDJ-FLX10 (live)` MIDI port, hidraw with `0x00` prefix).
+
+**Credit:** waveform / screen protocol and the original engine: **Veezuhz** —
 [Veezuhz/Mixxx_FLX10_Controller_Mapping](https://github.com/Veezuhz/Mixxx_FLX10_Controller_Mapping)
 @ `c668a0b0`.
