@@ -2,27 +2,27 @@
 // MIDI mapping for Pioneer DDJ-FLX10
 // Mixxx version 2.6
 // =============================================================================
-// Artist: Lougazi(Sweet Lou)   
+// Artist: Lougazi(Sweet Lou)
 // Version: 3.1 (Reorganized)
 // =============================================================================
 // Supporting: 4 decks, jog wheels, pad modes, mixer controls
 // Features: Pad lights, scratch, seek, jog displays
 // Uses: Component JS framework
 // =============================================================================
-//  What's left? 
+//  What's left?
 //  Stems
-//  Loop controls,  
+//  Loop controls,
 //  Some more controls I don't use often, but want to
 //  Some Led's to get working
-//  More pad modes(not sure how or what modes yet)  
+//  More pad modes(not sure how or what modes yet)
 //      Need to see what works bestwith mixxx, and what we want
 //  Effects (Mixxx's effects system is different than Rekordbox)
 //  Display tinkering(sync_leader, key, yada, yada)
 //  And finally the almighty HID mode (we will get there)
-//  
-//  This version out for Christmas 2025,  full and HID available in the coming 
+//
+//  This version out for Christmas 2025,  full and HID available in the coming
 //      weeks.
-//  I will be updating regularily, daily, weekly, as this will be my main 
+//  I will be updating regularily, daily, weekly, as this will be my main
 //      Mixxxing software that I want too use.
 //  Enjoy  ;)
 //=============================================================================
@@ -37,20 +37,20 @@ DDJFLX10.USER_CONFIG = {
     // Jog wheel settings
     jogWheelSensitivity: 1.0,
     vinylMode: true,
-    
+
     // Display settings
     ledBrightness: 1,
     enableVuMeters: true,
-    enableJogTime: false,
+    enableJogTime: true,
     enableJogDisplay: false,   // HID test: ch16 MIDI Deck Info fuses the LCD
     enableJogRingFlash: true,
     // Re-enabled: Mixxx → controller MIDI (LEDs/VU) now relay-paired
     enableMidiOut: true,
-    
+
     // Performance settings
     quickJumpSize: 16, // Beats for quick jump
     jogRingFlashIntervalMs: 300,
-    
+
     // Debug settings
     debugPadInput: false,      // Log pad input events
     debugJogDisplay: false,    // Log jog display updates
@@ -58,7 +58,7 @@ DDJFLX10.USER_CONFIG = {
     // Log FLX10_TRACK_LOAD / FLX10_POS / FLX10_BPM for flx10_screen_daemon.py
     enableHidDaemonIpc: true,
     // Rekordbox SysEx so jog firmware accepts HID waveforms (not Serato)
-    enableRekordboxSysex: true
+    enableRekordboxSysex: false
 };
 // Mixxx 2.7: midi.sendShortMsg is read-only — do not assign to it.
 // Chris: mute short MIDI-OUT for HID/rekordbox SysEx test; SysEx stays on.
@@ -86,14 +86,14 @@ DDJFLX10.MIDI = {
     NOTE_ON: 0x90,
     NOTE_OFF: 0x80,
     CC: 0xB0,
-    
+
     // Pad MIDI status bytes (Normal/Shifted for 4 decks)
     PAD_STATUS: [0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E],
-    
+
     // Jog display (Channel 16)
     JOG_DISPLAY_CC: 0xBF,
     JOG_DISPLAY_NOTE: 0x9F,
-    
+
     // LED states
     LED_OFF: 0x00,
     LED_ON: 0x7F
@@ -125,7 +125,7 @@ DDJFLX10.TEMPO_RANGES = [0.06, 0.10, 0.16, 0.25];
 DDJFLX10.PADFX_SIZES = {
     // Page 1: Short loops (1/32 to 4 beats)
     1: [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4],
-    // Page 2: Longer loops (1/16 to 32 beats)  
+    // Page 2: Longer loops (1/16 to 32 beats)
     2: [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8]
 };
 
@@ -147,7 +147,7 @@ DDJFLX10.JOG_DISPLAY = {
     // Time display
     TIME_MIN: [0x42, 0x44, 0x46, 0x48],  // Deck 1-4
     TIME_SEC: [0x43, 0x45, 0x47, 0x49],  // Deck 1-4
-    
+
     // Sheet 6 NOTE 0x9F
     MASTER: [0x18, 0x19, 0x1A, 0x1B],    // MASTER (Beat Sync)
     SYNC: [0x1C, 0x1D, 0x1E, 0x1F],      // SYNC (Beat Sync)
@@ -181,7 +181,7 @@ DDJFLX10.PAD_MODES = {
     BEATJUMP: 'beatjump',
     SAMPLER: 'sampler',
     PADFX: 'padfx',
-    
+
     // Mode to index mapping (for LED calculations)
     //  Can be changed
     TO_INDEX: {
@@ -191,7 +191,7 @@ DDJFLX10.PAD_MODES = {
         'sampler': 3,
         'padfx': 4
     },
-    
+
     // Index to mode/page mapping (for pad decoding)
     FROM_INDEX: [
         { mode: 'hotcue', page: 1 },  // 0: HotCue Page 1
@@ -269,14 +269,14 @@ DDJFLX10.decodePadMidi = function(status, data1, data2) {
     // Status encodes deck: 0x97=Deck1, 0x99=Deck2, 0x9B=Deck3, 0x9D=Deck4
     const deck = Math.floor((status - 0x97) / 2) + 1;
     const shifted = ((status - 0x97) % 2) === 1;
-    
+
     // Data1 encodes pad (1-8) and mode-page index
     const pad = (data1 % 8) + 1;  // 1-8
     const modePageIndex = Math.floor(data1 / 8);
-    
+
     // Use the centralized pad mode mapping
     const modeInfo = DDJFLX10.PAD_MODES.FROM_INDEX[modePageIndex] || { mode: 'unknown', page: 1 };
-    
+
     return {
         deck: deck,
         pad: pad,
@@ -309,10 +309,10 @@ DDJFLX10._sendMsbLsbCC = function(deckNum, msbControls, lsbControls, value14bit)
     }
     const msb = (value14bit >> 7) & 0x7F;
     const lsb = value14bit & 0x7F;
-    
+
     if (DDJFLX10.USER_CONFIG.debugMidi || DDJFLX10.USER_CONFIG.debugJogDisplay) {
-        DDJFLX10.debug('jogmidi', 'Sending jog CC: BF ' + msbControls[index].toString(16).toUpperCase() + ' ' + msb.toString(16) + 
-                    ', BF ' + lsbControls[index].toString(16).toUpperCase() + ' ' + lsb.toString(16) + 
+        DDJFLX10.debug('jogmidi', 'Sending jog CC: BF ' + msbControls[index].toString(16).toUpperCase() + ' ' + msb.toString(16) +
+                    ', BF ' + lsbControls[index].toString(16).toUpperCase() + ' ' + lsb.toString(16) +
                     ' (deck=' + deckNum + ', value=' + value14bit + ')');
     }
     DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_CC, msbControls[index], msb);
@@ -342,32 +342,32 @@ DDJFLX10.padInputHandler = function(channel, control, value, status) {
                     `Data1: 0x${control.toString(16).toUpperCase()} (${control}), ` +
                     `Data2: 0x${value.toString(16).toUpperCase()}`);
     }
-    
+
     // Decode the MIDI message
     const padInfo = DDJFLX10.decodePadMidi(status, control, value);
     const group = `[Channel${padInfo.deck}]`;
-    
+
     // Handle based on mode
     switch (padInfo.mode) {
         case 'hotcue':
             // Only handle press events for hotcue
             if (!padInfo.pressed) return;
-            
+
             // Calculate hotcue number: (page-1)*8 + pad = 1-16
             const hotcueNum = ((padInfo.page - 1) * 8) + padInfo.pad;
-            
+
             if (padInfo.shifted) {
                 DDJFLX10.pulseControl(group, `hotcue_${hotcueNum}_clear`);
             } else {
                 DDJFLX10.pulseControl(group, `hotcue_${hotcueNum}_activate`);
             }
             break;
-            
+
         case 'padfx':
             // PadFX: Beat loop rolls (slip loops) - need press AND release
             const sizes = DDJFLX10.PADFX_SIZES[padInfo.page] || DDJFLX10.PADFX_SIZES[1];
             const loopSize = sizes[padInfo.pad - 1];
-            
+
             if (padInfo.pressed) {
                 // Activate beat loop roll on press
                 engine.setValue(group, `beatlooproll_${loopSize}_activate`, 1);
@@ -376,14 +376,14 @@ DDJFLX10.padInputHandler = function(channel, control, value, status) {
                 engine.setValue(group, `beatlooproll_${loopSize}_activate`, 0);
             }
             break;
-            
+
         case 'beatjump':
             // Only handle press events for beat jump
             if (!padInfo.pressed) return;
-            
+
             const jumpSizes = DDJFLX10.BEATJUMP_SIZES[padInfo.page] || DDJFLX10.BEATJUMP_SIZES[1];
             const jumpSize = jumpSizes[padInfo.pad - 1];
-            
+
             // Pads 1-4: jump backward, Pads 5-8: jump forward
             if (padInfo.pad <= 4) {
                 engine.setValue(group, 'beatjump_size', jumpSize);
@@ -393,7 +393,7 @@ DDJFLX10.padInputHandler = function(channel, control, value, status) {
                 DDJFLX10.pulseControl(group, 'beatjump_forward');
             }
             break;
-            
+
         default:
             console.warn(`[PAD] Unknown mode: ${padInfo.mode}`);
     }
@@ -402,10 +402,10 @@ DDJFLX10.padInputHandler = function(channel, control, value, status) {
 // Cycle through tempo ranges (Shift + Tempo Reset)
 DDJFLX10.cycleTempoRange = function(channel, control, value, status, group) {
     if (value === 0) return; // ignore release
-    
+
     var currRange = engine.getValue(group, "rateRange");
     var idx = 0;
-    
+
     for (var i = 0; i < DDJFLX10.TEMPO_RANGES.length; i++) {
         if (currRange <= DDJFLX10.TEMPO_RANGES[i]) {
             idx = (i + 1) % DDJFLX10.TEMPO_RANGES.length;
@@ -418,10 +418,10 @@ DDJFLX10.cycleTempoRange = function(channel, control, value, status, group) {
 // Jog touch handler - enables/disables scratching
 DDJFLX10.jogTouchHandler = function(channel, control, value, status, group) {
     var deckNumber = script.deckFromGroup(group);
-    
+
     if ((status & 0xF0) === 0x90 && value > 0) {  // Note ON with velocity
         // Touch ON - enable scratching
-        engine.scratchEnable(deckNumber, 
+        engine.scratchEnable(deckNumber,
             DDJFLX10.JOG_CONFIG.RESOLUTION,
             DDJFLX10.JOG_CONFIG.RPM,
             DDJFLX10.JOG_CONFIG.ALPHA,
@@ -437,7 +437,7 @@ DDJFLX10.jogTouchHandler = function(channel, control, value, status, group) {
 // Jog wheel rotation handler
 DDJFLX10.jogInputHandler = function(channel, control, value, status, group) {
     var deckNumber = script.deckFromGroup(group);
-    
+
     // Convert to signed: CW = positive, CCW = negative
     var newValue = value - 64;
 
@@ -454,7 +454,7 @@ DDJFLX10.jogInputHandler = function(channel, control, value, status, group) {
         }
         return;
     }
-    
+
     // Register the movement
     if (engine.isScratching(deckNumber)) {
         engine.scratchTick(deckNumber, newValue);  // Scratch!
@@ -498,7 +498,7 @@ DDJFLX10.timeModeHandler = function(channel, control, value, status, group) {
     // Control values: 0x00 = elapsed, 0x7F = remaining
     // Data1: 0x14=Deck1, 0x15=Deck2, 0x16=Deck3, 0x17=Deck4
     const deckNum = control - 0x14 + 1; // Convert 0x14-0x17 to 1-4
-    
+
     if (deckNum >= 1 && deckNum <= DDJFLX10.DECKS.COUNT) {
         DDJFLX10.timeModeState[deckNum - 1] = value;
         // Force update time display with new mode
@@ -534,13 +534,13 @@ DDJFLX10.updatePadLed = function(value, group, control) {
     let numMatch = control.match(/_(\d+)_/);
     if (!numMatch) return;
     let num = parseInt(numMatch[1]);
-    
+
     let page = Math.floor((num - 1) / DDJFLX10.PAD_CONFIG.PER_PAGE);
     let localPad = ((num - 1) % DDJFLX10.PAD_CONFIG.PER_PAGE) + 1;
 
     let colorKey = control.replace('status', 'color');
     let rgb = engine.getValue(group, colorKey) || 0xFFFFFF;
-    
+
     let colorValue = value ? (DDJFLX10.mapColor ? DDJFLX10.mapColor(rgb) : DDJFLX10.MIDI.LED_ON) : DDJFLX10.MIDI.LED_OFF;
 
     const msg = DDJFLX10.encodePadMidi(deck, localPad, page, colorValue > 0);
@@ -550,14 +550,14 @@ DDJFLX10.updatePadLed = function(value, group, control) {
 // Update all pad LEDs for a group
 DDJFLX10.updateAllPadLeds = function(group) {
     let mode = DDJFLX10.padModes[group];
-    
+
     for (let p = 0; p < 2; p++) {
         for (let pad = 1; pad <= DDJFLX10.PAD_CONFIG.PER_PAGE; pad++) {
             let num = (p * DDJFLX10.PAD_CONFIG.PER_PAGE) + pad;
             if (mode === 'hotcue') {
                 DDJFLX10.updatePadLed(
-                    engine.getValue(group, 'hotcue_' + num + '_status'), 
-                    group, 
+                    engine.getValue(group, 'hotcue_' + num + '_status'),
+                    group,
                     'hotcue_' + num + '_status'
                 );
             }
@@ -632,21 +632,21 @@ DDJFLX10.updateJogTime = function (value, group, control) {
     var index = deckNum - 1;
     var duration = engine.getValue(group, 'duration');
     var position = engine.getValue(group, 'playposition');
-    
+
     if (isNaN(duration) || isNaN(position)) {
         return;
     }
-    
+
     var time;
     if (DDJFLX10.timeModeState[index] === 0x7F) {
         time = (1 - position) * duration;  // Remaining time
     } else {
         time = position * duration;       // Elapsed time
     }
-    
+
     var min = Math.floor(time / 60);
     var sec = Math.floor(time % 60);
-    
+
     // Send time to jog display (Channel 16 CC)
     DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_CC, DDJFLX10.JOG_DISPLAY.TIME_MIN[index], min);
     DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_CC, DDJFLX10.JOG_DISPLAY.TIME_SEC[index], sec);
@@ -657,11 +657,11 @@ DDJFLX10.updateJogDuration = function(value, group, control) {
     var deckNum = DDJFLX10.deckFromGroup(group);
     var index = deckNum - 1;
     var duration = engine.getValue(group, 'duration');
-    
+
     if (isNaN(duration)) {
         return;
     }
-    
+
     // Duration is always shown as total time
     var min = Math.floor(duration / 60);
     var sec = Math.floor(duration % 60);
@@ -748,7 +748,7 @@ DDJFLX10.initState = function() {
     DDJFLX10.shiftButtonDown = new Array(DDJFLX10.DECKS.COUNT).fill(false);
     DDJFLX10.loopAdjustIn = new Array(DDJFLX10.DECKS.COUNT).fill(false);
     DDJFLX10.loopAdjustOut = new Array(DDJFLX10.DECKS.COUNT).fill(false);
-    
+
     // Initialize pad modes for each channel
     for (let i = 1; i <= DDJFLX10.DECKS.COUNT; i++) {
         const group = `[Channel${i}]`;
@@ -772,7 +772,7 @@ DDJFLX10._initJogDisplayOutputs = function() {
     if (!DDJFLX10.USER_CONFIG.enableJogDisplay) {
         return;
     }
-    
+
     for (let ch = 0; ch < DDJFLX10.DECKS.COUNT; ch++) {
         let group = '[Channel' + (ch + 1) + ']';
         const deckNum = ch + 1;
@@ -809,21 +809,21 @@ DDJFLX10._initVuMeterOutputs = function() {
     if (!DDJFLX10.USER_CONFIG.enableVuMeters) {
         return;
     }
-    
+
     for (let ch = 1; ch <= DDJFLX10.DECKS.COUNT; ch++) {
-        let vuOptions = { 
+        let vuOptions = {
             group: '[Channel' + ch + ']',
             outKey: 'vu_meter',
             output: function(value) {
-                let level = Math.round(value * 127);  
-                let status = DDJFLX10.MIDI.CC + (this.channelIndex || ch - 1);  
-                DDJFLX10._outShort(status, 0x02, level); 
+                let level = Math.round(value * 127);
+                let status = DDJFLX10.MIDI.CC + (this.channelIndex || ch - 1);
+                DDJFLX10._outShort(status, 0x02, level);
             }
         };
-        
+
         // Fix closure issue by storing channel index
         vuOptions.channelIndex = ch - 1;
-        
+
         // Direct engine connection (no Components JS)
         const channelIndex = vuOptions.channelIndex;
         DDJFLX10.vuMeters[ch] = engine.makeConnection(
@@ -882,7 +882,9 @@ DDJFLX10._initHidDaemonIpc = function() {
                 continue;
             }
             var pos = engine.getValue(grp, 'playposition');
-            var posRounded = Math.round(pos * 10000) / 10000;
+            // Six decimal places (pos × 1e6). Do not round to 1e4 — that
+            // staircase is the jog jump (whole ~10ms buckets on a 3 min track).
+            var posRounded = Math.round(pos * 1000000) / 1000000;
             if (posRounded !== DDJFLX10._lastLoggedPos[dd]) {
                 DDJFLX10._lastLoggedPos[dd] = posRounded;
                 DDJFLX10._ipcPos(dd, pos);
@@ -1010,17 +1012,17 @@ DDJFLX10._initRekordboxSysex = function() {
 DDJFLX10.init = function(id, debugging) {
     // Initialize state
     DDJFLX10.initState();
-    
+
     // Initialize Component Containers
     DDJFLX10.channelContainers = [];
-    DDJFLX10.padContainers = [];  
+    DDJFLX10.padContainers = [];
     for (let ch = 1; ch <= DDJFLX10.DECKS.COUNT; ch++) {
         let group = '[Channel' + ch + ']';
         DDJFLX10.channelContainers[ch] = {group: group};
         DDJFLX10.padContainers[ch] = {group: group};
         DDJFLX10.padModes[group] = DDJFLX10.PAD_MODES.HOTCUE;
     }
-    
+
     // Register Pad MIDI Input Handlers
     for (let i = 0; i < DDJFLX10.DECKS.COUNT; i++) {
         const status = DDJFLX10.MIDI.PAD_STATUS[i * 2];
@@ -1030,21 +1032,21 @@ DDJFLX10.init = function(id, debugging) {
             midi.makeInputHandler(shiftedStatus, midino, DDJFLX10.padInputHandler);
         }
     }
-    
+
     // Register Time Mode Input Handlers (Channel 16 Note)
     // Data1: 0x14=Deck1, 0x15=Deck2, 0x16=Deck3, 0x17=Deck4
     for (let i = 0; i < DDJFLX10.DECKS.COUNT; i++) {
         const control = 0x14 + i; // 0x14, 0x15, 0x16, 0x17
         midi.makeInputHandler(DDJFLX10.MIDI.JOG_DISPLAY_NOTE, control, DDJFLX10.timeModeHandler);
     }
-    
+
     // Initialize All Outputs
     DDJFLX10._initPadOutputs();
     DDJFLX10._initJogDisplayOutputs();
     DDJFLX10._initVuMeterOutputs();
     DDJFLX10._initHidDaemonIpc();
     DDJFLX10._initRekordboxSysex();
-    
+
     // Initial LED Update
     for (let ch = 1; ch <= DDJFLX10.DECKS.COUNT; ch++) {
         DDJFLX10.updateAllPadLeds('[Channel' + ch + ']');
@@ -1120,12 +1122,12 @@ DDJFLX10.shutdown = function() {
             DDJFLX10._outShort(DDJFLX10.MIDI.NOTE_ON + ch, ctrl, DDJFLX10.MIDI.LED_OFF);
         }
     }
-    
+
     // Jog rings/displays off
     for (let ch = 1; ch <= DDJFLX10.DECKS.COUNT; ch++) {
         // Turn off Ring
         DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_CC, DDJFLX10.JOG_DISPLAY.RING[ch - 1], DDJFLX10.MIDI.LED_OFF);
         // Hide/Clear Display
-        DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_NOTE, DDJFLX10.JOG_DISPLAY.VISIBILITY[ch - 1], 0x7F);  
+        DDJFLX10._outShort(DDJFLX10.MIDI.JOG_DISPLAY_NOTE, DDJFLX10.JOG_DISPLAY.VISIBILITY[ch - 1], 0x7F);
     }
 };

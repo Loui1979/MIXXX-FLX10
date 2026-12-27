@@ -173,6 +173,7 @@ class LiveDaemon:
             st.last_pos_val = pos
             st.last_pos_ts  = time.time()
             st.pos = pos
+            D.feed_playhead(st, pos, st.last_pos_ts)
             self._pos_count = getattr(self, "_pos_count", 0) + 1
             if self._pos_count % 50 == 1:
                 log(f"  pos deck={deck} pos={pos:.4f} (count={self._pos_count})")
@@ -201,7 +202,9 @@ class LiveDaemon:
             st.track_id = track_id
             st.bpm = file_bpm
             st.duration = duration
+            st.pll = None
             st.loaded = True
+            D.send_cover(self.send_screen, deck, track_id)
             apath = D.analysis_path_for_track(track_id)
             if not apath:
                 log(f"  [deck {deck}] no analysis blob for track_id={track_id}")
@@ -212,7 +215,8 @@ class LiveDaemon:
                 st.prev_pos_val = 0.0; st.prev_pos_ts = time.time()
             # force wave display mode BEFORE the upload — this is what render2 did
             # right before it painted a scrolling waveform (the RB branch alone omits it)
-            D.send_xx3d_display_mode(self.send_screen, 1)
+            if D.PING_MODE != "xx21":
+                D.send_xx3d_display_mode(self.send_screen, 1)
             # rekordbox 0x37/0x38 upload via OUR hidraw sender
             D.handle_track_load(self.send_screen, deck, b"",
                                 label=f"(track_id={track_id})",
@@ -244,12 +248,13 @@ class LiveDaemon:
         # threads: keepalive, loader, xx27 state ping (reuse D.StatePingThread)
         ka = threading.Thread(target=self.keepalive_loop, daemon=True)
         ld = threading.Thread(target=self.loader_loop, daemon=True)
-        ping = D.StatePingThread(self.send_screen)   # xx27 digits/BPM/playhead from DECKS[*]
+        ping = (D.Xx21PingThread if D.PING_MODE == "xx21" else D.StatePingThread)(self.send_screen)   # xx27 digits/BPM/playhead from DECKS[*]
         for t in (ka, ld):
             t.start()
         ping.start()
         self._threads = [ka, ld, ping]
 
+        log(f"build v3, screen ping = {D.PING_MODE}")
         log("=== LIVE ===  select 'DDJ-FLX10 (live)' in Mixxx, load a track.")
         log("Ctrl+C to stop.")
         try:

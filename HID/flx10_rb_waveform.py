@@ -237,6 +237,104 @@ def build_screen_upload(deck, analysis_path, duration_sec):
     return ov, fl
 
 
+
+# ---------------------------------------------------------------------------
+# v2 (2026-12-27): corrected decode.
+#  * Mixxx protobuf: field 3 = signal_all, field 4 = signal_filtered, whose
+#    submessages are the real low/mid/high signals. Samples are stereo pairs at
+#    visual_sr. (The old parser split signal_all into four fake "bands".)
+#  * 0x38 stream = LE32 column count, then 3-byte columns (capture: b1 60 00 00
+#    = 24753 = ceil(165.016 s * 150)).
+#  * 0x37 stream = 80 01 01 00, then exactly 1200 columns, 30 packets.
+# ---------------------------------------------------------------------------
+OVERVIEW_COLS = 1200
+LANES = tuple(os.environ.get("FLX10_LANES", "mid,high,low").split(","))
+GAIN = {"low": float(os.environ.get("FLX10_GAIN_LOW", "0.71")),
+        "mid": float(os.environ.get("FLX10_GAIN_MID", "0.81")),
+        "high": float(os.environ.get("FLX10_GAIN_HIGH", "0.67"))}
+OV_SCALE = {"mid": 0.56, "high": 0.59, "low": 0.70}   # overview / mean detail, capture
+
+
+def _fields(d):
+    pos = 0
+    while pos < len(d):
+        tag, n = _varint(d, pos); pos += n
+        f, w = tag >> 3, tag & 7
+        if w == 0:
+            v, n = _varint(d, pos); pos += n
+        elif w == 1:
+            v = d[pos:pos + 8]; pos += 8
+        elif w == 5:
+            v = d[pos:pos + 4]; pos += 4
+        elif w == 2:
+            ln, n = _varint(d, pos); pos += n
+            v = d[pos:pos + ln]; pos += ln
+        else:
+            raise ValueError("bad wire type %d" % w)
+        yield f, w, v
+
+
+def _signal(d):
+    """int values of one Signal message (unpacked or packed repeated field)."""
+    out = []
+    for f, w, v in _fields(d):
+        if f != SIGNAL_FIELD:
+            continue
+        if w == 0:
+            out.append(v)
+        elif w == 2:
+            p = 0
+            while p < len(v):
+                x, n = _varint(v, p); p += n; out.append(x)
+    return out
+
+
+SIGNAL_FIELD = 1
+BAND_FIELDS = {1: "low", 2: "mid", 3: "high"}
+
+
+def parse_bands(path):
+    """-> (visual_sr, {"low": [...], "mid": [...], "high": [...]}), mono max of L/R."""
+    with open(path, "rb") as fh:
+        data = zlib.decompress(fh.read()[4:])
+    vsr = 441.0; bands = {}
+    for f, w, v in _fields(data):
+        if f == 1 and w == 1:
+            vsr = struct.unpack("<d", v)[0]
+        elif f == 4 and w == 2:
+            for g, gw, gv in _fields(v):
+                name = BAND_FIELDS.get(g)
+                if name and gw == 2:
+                    st = _signal(gv)
+                    bands[name] = [max(a, b) for a, b in zip(st[0::2], st[1::2])]
+    missing = {"low", "mid", "high"} - set(bands)
+    if missing:
+        raise ValueError("waveform has no %s band" % sorted(missing))
+    return vsr, bands
+
+
+def _pool(vals, n, mean=False):
+    step = len(vals) / float(n); out = []
+    for i in range(n):
+        a = int(i * step); b = max(a + 1, int((i + 1) * step))
+        seg = vals[a:b] or [0]
+        out.append(sum(seg) / len(seg) if mean else max(seg))
+    return out
+
+
+def build_screen_upload(deck, analysis_path, duration_sec):
+    import math
+    _, bands = parse_bands(analysis_path)
+    n = max(1, math.ceil(duration_sec * FULL_FPS))
+    clamp = lambda x: 0 if x < 0 else (127 if x > 127 else int(x))
+    det = {k: [v * GAIN[k] for v in _pool(bands[k], n)] for k in bands}
+    ov = {k: _pool(det[k], OVERVIEW_COLS, mean=True) for k in det}
+    full = bytes(clamp(det[l][i]) for i in range(n) for l in LANES)
+    over = bytes(clamp(ov[l][i] * OV_SCALE[l]) for i in range(OVERVIEW_COLS) for l in LANES)
+    return (_packetise(deck, TYPE_OVERVIEW, over, subheader=OVERVIEW_SUBHDR),
+            _packetise(deck, TYPE_FULL, full, subheader=struct.pack("<I", n)))
+
+
 # ---------------------------------------------------------------------------
 # Offline self-test
 # ---------------------------------------------------------------------------

@@ -612,6 +612,136 @@ def interp_pos(st, now=None):
     return est
 
 
+# --- v2: rekordbox 0x21 state (capture rb_jogscreen_full_20260916) ------------
+# [2] 00 playing / 02 paused   [11]=min [12]=sec [13:15]=LE16 ms  elapsed
+# [15]=min [16]=sec [17:19]=LE16 ms  duration   (ms never exceeded 999 in 13840)
+# [21]=int bpm [22]=tenths<<4  (82 50 = 130.5; same layout as xx27 [13,14])
+PING_MODE = os.environ.get("FLX10_PING", "xx21")
+XX21_TEMPLATE = bytes.fromhex(
+    "1021000a1081010280b40000155903022d100000008250d9ff00008000000088"
+    "0000000000000000000000ffff000000001000000000008800000100980d0000"
+) + bytes(64)
+
+
+def clock4(sec):
+    ms = max(0, int(round(sec * 1000)))
+    m, ms = divmod(ms, 60000); s, ms = divmod(ms, 1000)
+    return bytes((min(m, 255), s, ms & 0xFF, ms >> 8))
+
+
+def build_xx21(deck_byte, playing, pos, duration_sec, bpm):
+    p = bytearray(XX21_TEMPLATE)
+    p[0] = deck_byte
+    p[2] = 0x00 if playing else 0x02
+    p[11:15] = clock4(min(max(pos, 0.0), 1.0) * duration_sec)
+    p[15:19] = clock4(duration_sec)
+    t = int(round(bpm * 10))
+    p[21] = (t // 10) & 0xFF; p[22] = (t % 10) << 4
+    return p
+
+
+def smooth_pos(st, now=None):
+    """Fill the 100 ms gaps between Mixxx updates. Only extrapolates at a
+    believable play speed (<= 2.5x forward), so seeks/bursts just hold."""
+    now = time.time() if now is None else now
+    dt = now - st.last_pos_ts; gap = st.last_pos_ts - st.prev_pos_ts
+    if st.duration <= 0 or not 0 <= dt <= 0.2 or not 0.05 <= gap <= 0.3:
+        return st.last_pos_val
+    rate = (st.last_pos_val - st.prev_pos_val) / gap
+    if not 0 < rate * st.duration <= 2.5:
+        return st.last_pos_val
+    return min(1.0, st.last_pos_val + rate * min(dt, 0.12))
+
+
+def feed_playhead(st, pos, now):
+    """Track Mixxx's position with a small phase-locked loop. Mixxx's position
+    only moves once per audio buffer (~85 ms) but is polled every 100 ms, so raw
+    steps alternate 85/171 ms - that was the ~2 Hz twitch."""
+    p = pos * st.duration
+    old = getattr(st, "pll", None); raw = getattr(st, "pll_raw", p); st.pll_raw = p
+    if old is None:
+        st.pll = (p, now, 1.0); return
+    op, ot, v = old; gap = now - ot
+    err = p - (op + v * gap)
+    if gap <= 0 or gap > 0.3:
+        st.pll = (p, now, 1.0)
+    elif abs(err) > 0.15:                      # seek / scratch: jump to it
+        rate = (p - raw) / gap
+        st.pll = (p, now, rate if abs(rate) <= 2.5 else 1.0)
+    else:
+        v = min(2.5, max(-2.5, v + PLL_RATE * err / 0.1))
+        st.pll = (op + v * gap + PLL_PHASE * err, now, v)
+
+
+def playhead(st, now):
+    s = getattr(st, "pll", None)
+    if s is None or st.duration <= 0 or now - s[1] > 0.25:
+        return st.last_pos_val                 # paused: exact Mixxx position
+    return min(1.0, max(0.0, (s[0] + s[2] * (now - s[1])) / st.duration))
+
+
+PLL_PHASE, PLL_RATE = 0.06, 0.003
+
+
+# --- v3: album art, 0x2b (modes.pcapng: LE16 jpeg length + 80x80 baseline 4:2:0
+# JPEG, 21 packets). A track without art gets one all-zero packet, as rekordbox does.
+def cover_jpeg(track_id):
+    import subprocess
+    conn = sqlite3.connect(MIXXX_DB)
+    try:
+        row = conn.execute("SELECT l.coverart_type, l.coverart_location, t.location "
+                           "FROM library l JOIN track_locations t ON l.location=t.id "
+                           "WHERE t.id=?", (track_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row or row[0] not in (1, 2):
+        return b""
+    src = row[2] if row[0] == 1 else os.path.join(os.path.dirname(row[2]), row[1] or "")
+    if not os.path.isfile(src):
+        return b""
+    for q in ("4", "8", "16"):
+        r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", src, "-map", "0:v:0",
+                            "-frames:v", "1", "-vf",
+                            "scale=80:80:force_original_aspect_ratio=increase,crop=80:80",
+                            "-pix_fmt", "yuvj420p", "-q:v", q, "-f", "mjpeg", "-"],
+                           capture_output=True, timeout=10)
+        if r.returncode == 0 and r.stdout[:2] == b"\xff\xd8" and len(r.stdout) <= 6000:
+            return r.stdout
+    return b""
+
+
+def send_cover(send, deck, track_id):
+    try:
+        jpg = cover_jpeg(track_id)
+    except Exception as e:
+        log(f"  deck {deck}: cover failed: {e}"); jpg = b""
+    body = (len(jpg).to_bytes(2, "little") + jpg) if jpg else bytes(122)
+    for p in rb_waveform._packetise(deck, 0x2B, body):
+        send(p)
+    log(f"  deck {deck}: album art {len(jpg)} bytes" if jpg else f"  deck {deck}: no album art in Mixxx for this track")
+
+
+class Xx21PingThread(threading.Thread):
+    def __init__(self, send, interval_s=0.008):
+        super().__init__(daemon=True)
+        self.send = send; self.interval = interval_s
+        self._halt = threading.Event()
+
+    def run(self):
+        while not self._halt.is_set():
+            now = time.time()
+            for d in (1, 2, 3, 4):
+                st = DECKS[d]
+                if st.loaded:
+                    send_pkt(self.send, build_xx21(
+                        DECK_BYTES[d], now - st.last_pos_ts < 0.25,
+                        playhead(st, now), st.duration, st.bpm))
+            self._halt.wait(self.interval)
+
+    def stop(self):
+        self._halt.set()
+
+
 class StatePingThread(threading.Thread):
     """xx 27 state ping — playhead / time / BPM. 200 Hz for smooth scroll.
     Only LOADED decks get pings (empty-deck xx27 resets firmware display
@@ -699,7 +829,9 @@ def handle_track_load(send, deck, pwv5, label="", duration_sec=0.0, file_bpm=0.0
         try:
             overview_pkts, full_pkts = rb_waveform.build_screen_upload(
                 deck, analysis_path, duration_sec)
-            n_cols = rb_waveform.columns_for_duration(duration_sec)
+            n_cols = int.from_bytes(full_pkts[0][6:10], "little")
+            if PING_MODE == "xx21":      # rekordbox sends the length first
+                send_xx30(send, deck, duration_sec=duration_sec)
             for p in overview_pkts:
                 send(bytes(p))
             for p in full_pkts:
