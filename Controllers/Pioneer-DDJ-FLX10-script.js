@@ -526,6 +526,33 @@ DDJFLX10.waveformZoom = function(channel, control, value, status, group) {
 // =============================================================================
 // ===== OUTPUT HANDLERS =====
 // =============================================================================
+// Hot cue pad colour numbers (Sheet 5: 1-127 = colour number, 0 = dim).
+// Number -> hue table measured on hardware by Victor Pineda (Veezuhz), from
+// Mixxx_FLX10_Controller_Mapping. [colour number, hue in degrees]
+DDJFLX10.PAD_HUES = [
+    [1, 240], [5, 228], [9, 216], [13, 200], [17, 180], [21, 120], [25, 85], [29, 60],
+    [33, 45], [37, 30], [41, 0], [45, 350], [49, 340], [53, 330], [57, 300], [61, 275]
+];
+
+// Mixxx 0xRRGGBB -> nearest pad colour number; grey/white -> 127
+DDJFLX10.mapColor = function(rgb) {
+    const r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!(rgb > 0) || d / max < 0.18) { return 0x7F; }
+    let hue;
+    if (max === r) { hue = 60 * ((g - b) / d); }
+    else if (max === g) { hue = 60 * ((b - r) / d + 2); }
+    else { hue = 60 * ((r - g) / d + 4); }
+    hue = (hue + 360) % 360;
+    let best = 0x7F, bestDist = 999;
+    DDJFLX10.PAD_HUES.forEach(function(entry) {
+        const diff = Math.abs(hue - entry[1]);
+        const dist = Math.min(diff, 360 - diff);
+        if (dist < bestDist) { bestDist = dist; best = entry[0]; }
+    });
+    return best;
+};
+
 // Pad LED update handler
 DDJFLX10.updatePadLed = function(value, group, control) {
     let deck = DDJFLX10.deckFromGroup(group);
@@ -538,10 +565,10 @@ DDJFLX10.updatePadLed = function(value, group, control) {
     let page = Math.floor((num - 1) / DDJFLX10.PAD_CONFIG.PER_PAGE);
     let localPad = ((num - 1) % DDJFLX10.PAD_CONFIG.PER_PAGE) + 1;
 
-    let colorKey = control.replace('status', 'color');
-    let rgb = engine.getValue(group, colorKey) || 0xFFFFFF;
-
-    let colorValue = value ? (DDJFLX10.mapColor ? DDJFLX10.mapColor(rgb) : DDJFLX10.MIDI.LED_ON) : DDJFLX10.MIDI.LED_OFF;
+    // Runs for both _status and _color changes, so always read both.
+    let isSet = engine.getValue(group, 'hotcue_' + num + '_status') > 0;
+    let rgb = engine.getValue(group, 'hotcue_' + num + '_color');
+    let colorValue = isSet ? DDJFLX10.mapColor(rgb) : DDJFLX10.MIDI.LED_OFF;
 
     const msg = DDJFLX10.encodePadMidi(deck, localPad, page, colorValue > 0);
     DDJFLX10._outShort(msg.status, msg.data1, colorValue);
